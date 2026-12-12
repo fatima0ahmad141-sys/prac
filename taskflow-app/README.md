@@ -3,8 +3,10 @@
 A task board with accounts: register, log in, and move your tasks from **To Do** to **Doing** to **Done**.
 Every user sees only their own board, and an AI coach can summarize it for you.
 
-**App:** _add the Cloudflare Pages link after deploying_ (`https://<project>.pages.dev`)
-**API docs:** _add the Render link after deploying_ (`https://taskflow-api-xxxx.onrender.com/docs`)
+**App:** https://taskflow-suhaib.pages.dev
+**API docs:** https://taskflow-api-3oeb.onrender.com/docs
+
+> The API runs on Render's free plan: after 15 minutes idle it sleeps, so the first request can take about a minute.
 
 ![CI](https://github.com/fatima0ahmad141-sys/prac/actions/workflows/ci.yml/badge.svg)
 
@@ -169,6 +171,9 @@ $ curl.exe http://localhost:8000/tasks
    Settings → Auto-Deploy → **After CI Checks Pass**.
 2. **Frontend on Cloudflare Pages**: Root directory `taskflow-app/frontend`, preset React (Vite),
    build `npm run build`, output `dist`. Environment: `VITE_API_URL` = the Render URL (https, no trailing `/`).
+   Without access to the repo's GitHub account, use **Direct Upload** instead: build with
+   `VITE_API_URL=https://taskflow-api-3oeb.onrender.com npm run build`, then upload the `dist` folder
+   (Workers & Pages → the project → Create deployment).
 3. **Close the loop**: add the `pages.dev` URL to `ALLOWED_ORIGINS` on Render, then put both links at the top of this README.
 
 ## Project structure
