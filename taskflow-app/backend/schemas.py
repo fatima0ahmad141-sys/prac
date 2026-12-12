@@ -42,6 +42,12 @@ class TaskUpdate(BaseModel):  # PATCH: send only what you want to change
     status: Status = "todo"
 
 
+class Stats(BaseModel):  # GET /stats: how many tasks in each column
+    todo: int
+    doing: int
+    done: int
+
+
 class Task(TaskCreate):
     model_config = ConfigDict(from_attributes=True)
 
