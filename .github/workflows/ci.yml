@@ -1,0 +1,30 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: taskflow-app/backend }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pytest
+      - run: pipx run ruff check .
+      # no secrets needed: conftest.py sets test values
+      - run: pytest -v
+      - run: docker build -t taskflow-api .
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: taskflow-app/frontend }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

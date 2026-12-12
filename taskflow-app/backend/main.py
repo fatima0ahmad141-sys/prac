@@ -1,15 +1,21 @@
+import logging
 import os
 
+import groq
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+import ai
 import models
 import schemas
 from database import Base, engine, get_db
 from security import create_token, get_current_user, hash_password, verify_password
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("taskflow")
 
 Base.metadata.create_all(engine)  # creates the tables if they don't exist
 
@@ -81,6 +87,7 @@ def save_changes(db: Session, task: models.Task, changes: dict) -> models.Task:
 def list_tasks(
     status: schemas.Status | None = None,
     priority: schemas.Priority | None = None,
+    q: str | None = Query(None, max_length=100, description="Search in the titles"),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -91,7 +98,21 @@ def list_tasks(
         stmt = stmt.where(models.Task.status == status)
     if priority:
         stmt = stmt.where(models.Task.priority == priority)
+    if q:
+        stmt = stmt.where(models.Task.title.ilike(f"%{q}%"))  # any case
     return db.scalars(stmt.order_by(models.Task.id).offset(skip).limit(limit)).all()
+
+
+@app.get("/stats", response_model=schemas.Stats)
+def stats(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    # SELECT status, COUNT(*) FROM tasks WHERE user_id = ? GROUP BY status
+    stmt = (
+        select(models.Task.status, func.count())
+        .where(models.Task.user_id == user.id)
+        .group_by(models.Task.status)
+    )
+    counts = dict(db.execute(stmt).all())
+    return {status: counts.get(status, 0) for status in ("todo", "doing", "done")}
 
 
 @app.get("/tasks/{task_id}", response_model=schemas.Task)
@@ -145,3 +166,42 @@ def delete_task(
 ):
     db.delete(get_own_task(db, task_id, user))
     db.commit()
+
+
+NEXT_STATUS = {"todo": "doing", "doing": "done"}
+
+
+@app.post("/tasks/{task_id}/move", response_model=schemas.Task)
+def move_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    # todo -> doing -> done
+    task = get_own_task(db, task_id, user)
+    if task.status not in NEXT_STATUS:
+        raise HTTPException(409, "The task is already done")
+    return save_changes(db, task, {"status": NEXT_STATUS[task.status]})
+
+
+# ---------- AI ----------
+
+
+@app.post("/ai/summary", response_model=ai.Summary)
+def ai_summary(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    # Send only what the AI needs: titles, status and priority -- at most 50 tasks
+    stmt = select(models.Task).where(models.Task.user_id == user.id).limit(50)
+    tasks = [
+        {"title": t.title, "status": t.status, "priority": t.priority}
+        for t in db.scalars(stmt)
+    ]
+    if not tasks:
+        raise HTTPException(400, "Add a few tasks first")
+    try:
+        return ai.summarize(tasks)
+    except groq.RateLimitError:
+        log.warning("AI rate limit hit for user %s", user.id)
+        raise HTTPException(429, "The AI is busy, try again in a minute")
+    except (groq.APIError, ValueError):
+        log.exception("AI call failed")
+        raise HTTPException(502, "The AI couldn't answer, try again")

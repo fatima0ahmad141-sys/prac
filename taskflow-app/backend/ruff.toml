@@ -1,0 +1,7 @@
+# The classic ruff rules: syntax errors, undefined names, unused imports.
+# (Newer ruff versions add more rules by default -- B008 would flag FastAPI's Depends().)
+line-length = 100
+exclude = [".venv"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]

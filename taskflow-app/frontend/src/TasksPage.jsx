@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import AiSummary from "./AiSummary";
 import Board from "./Board";
 import Header from "./Header";
 import TaskForm from "./TaskForm";
@@ -52,6 +53,7 @@ function TasksPage({ onLogout }) {
       <Header name={user?.name} count={tasks.length} onLogout={onLogout} />
       {error && <p className="error">{error}</p>}
       <TaskForm onAdd={addTask} />
+      <AiSummary disabled={tasks.length === 0} />
       <Board tasks={tasks} onMove={moveTask} onDelete={deleteTask} />
     </>
   );
